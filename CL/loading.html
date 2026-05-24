@@ -1,0 +1,448 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Loading</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: #000;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Space Grotesk', sans-serif;
+    color: #fff;
+    overflow: hidden;
+    gap: 0;
+  }
+
+  /* â”€â”€ Bitmap cursor â”€â”€ */
+  #bitmapCanvas { position:fixed; top:0; left:0; width:100%; height:100%; z-index:0; pointer-events:none; }
+
+  /* â”€â”€ Ambient blobs â”€â”€ */
+  .blob { position:fixed; border-radius:50%; filter:blur(110px); pointer-events:none; z-index:0; }
+  .blob-1 { width:500px; height:500px; background:radial-gradient(circle,#3b0764 0%,transparent 70%); top:-120px; left:-120px; opacity:0.5; }
+  .blob-2 { width:400px; height:400px; background:radial-gradient(circle,#0c4a6e 0%,transparent 70%); bottom:-80px; right:-80px; opacity:0.4; }
+
+  /* â”€â”€ Wrapper â”€â”€ */
+  .wrapper {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  /* â”€â”€ App label â”€â”€ */
+  .app-label {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.22em;
+    text-transform: uppercase;
+    color: #333;
+    margin-bottom: 48px;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.2s forwards;
+  }
+
+  /* â”€â”€ Ghost â”€â”€ */
+  #ghost {
+    position: relative;
+    scale: 1;
+    margin-bottom: 10px;
+    opacity: 0;
+    animation: fadeUp 0.7s ease 0.4s forwards;
+  }
+
+  #red {
+    animation: upNDown infinite 0.5s;
+    position: relative;
+    width: 140px;
+    height: 140px;
+    display: grid;
+    grid-template-columns: repeat(14, 1fr);
+    grid-template-rows: repeat(14, 1fr);
+    grid-column-gap: 0px;
+    grid-row-gap: 0px;
+    grid-template-areas:
+      "a1  a2  a3  a4  a5  top0  top0  top0  top0  a10 a11 a12 a13 a14"
+      "b1  b2  b3  top1 top1 top1 top1 top1 top1 top1 top1 b12 b13 b14"
+      "c1 c2 top2 top2 top2 top2 top2 top2 top2 top2 top2 top2 c13 c14"
+      "d1 top3 top3 top3 top3 top3 top3 top3 top3 top3 top3 top3 top3 d14"
+      "e1 top3 top3 top3 top3 top3 top3 top3 top3 top3 top3 top3 top3 e14"
+      "f1 top3 top3 top3 top3 top3 top3 top3 top3 top3 top3 top3 top3 f14"
+      "top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4"
+      "top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4"
+      "top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4"
+      "top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4"
+      "top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4"
+      "top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4 top4"
+      "st0 st0 an4 st1 an7 st2 an10 an10 st3 an13 st4 an16 st5 st5"
+      "an1 an2 an3 an5 an6 an8 an9 an9 an11 an12 an14 an15 an17 an18";
+  }
+
+  @keyframes upNDown {
+    0%,49%  { transform: translateY(0px); }
+    50%,100%{ transform: translateY(-10px); }
+  }
+
+  /* Ghost body â€” project purple instead of red */
+  #top0,#top1,#top2,#top3,#top4,
+  #st0,#st1,#st2,#st3,#st4,#st5 { background-color: #7c3aed; }
+
+  #top0 { grid-area: top0; }
+  #top1 { grid-area: top1; }
+  #top2 { grid-area: top2; }
+  #top3 { grid-area: top3; }
+  #top4 { grid-area: top4; }
+  #st0  { grid-area: st0; }
+  #st1  { grid-area: st1; }
+  #st2  { grid-area: st2; }
+  #st3  { grid-area: st3; }
+  #st4  { grid-area: st4; }
+  #st5  { grid-area: st5; }
+
+  /* Flickering hem â€” purple / cyan alternating */
+  #an1  { grid-area: an1;  animation: flicker0 infinite 0.5s; }
+  #an18 { grid-area: an18; animation: flicker0 infinite 0.5s; }
+  #an2  { grid-area: an2;  animation: flicker1 infinite 0.5s; }
+  #an17 { grid-area: an17; animation: flicker1 infinite 0.5s; }
+  #an3  { grid-area: an3;  animation: flicker1 infinite 0.5s; }
+  #an16 { grid-area: an16; animation: flicker1 infinite 0.5s; }
+  #an4  { grid-area: an4;  animation: flicker1 infinite 0.5s; }
+  #an15 { grid-area: an15; animation: flicker1 infinite 0.5s; }
+  #an5  { grid-area: an5; }
+  #an6  { grid-area: an6;  animation: flicker0 infinite 0.5s; }
+  #an12 { grid-area: an12; animation: flicker0 infinite 0.5s; }
+  #an7  { grid-area: an7;  animation: flicker0 infinite 0.5s; }
+  #an13 { grid-area: an13; animation: flicker0 infinite 0.5s; }
+  #an9  { grid-area: an9;  animation: flicker1 infinite 0.5s; }
+  #an10 { grid-area: an10; animation: flicker1 infinite 0.5s; }
+  #an8  { grid-area: an8;  animation: flicker0 infinite 0.5s; }
+  #an11 { grid-area: an11; animation: flicker0 infinite 0.5s; }
+  #an14 { grid-area: an14; }
+
+  @keyframes flicker0 {
+    0%,49%  { background-color: #7c3aed; }
+    50%,100%{ background-color: #06b6d4; }
+  }
+  @keyframes flicker1 {
+    0%,49%  { background-color: #06b6d4; }
+    50%,100%{ background-color: #7c3aed; }
+  }
+
+  /* Eyes */
+  #eye {
+    width:40px; height:50px; position:absolute; top:30px; left:10px;
+  }
+  #eye::before {
+    content:""; background-color:#fff; width:20px; height:50px;
+    transform:translateX(10px); display:block; position:absolute;
+  }
+  #eye::after {
+    content:""; background-color:#fff; width:40px; height:30px;
+    transform:translateY(10px); display:block; position:absolute;
+  }
+  #eye1 {
+    width:40px; height:50px; position:absolute; top:30px; right:30px;
+  }
+  #eye1::before {
+    content:""; background-color:#fff; width:20px; height:50px;
+    transform:translateX(10px); display:block; position:absolute;
+  }
+  #eye1::after {
+    content:""; background-color:#fff; width:40px; height:30px;
+    transform:translateY(10px); display:block; position:absolute;
+  }
+
+  /* Pupils â€” cyan */
+  #pupil {
+    width:20px; height:20px; background-color:#06b6d4;
+    position:absolute; top:50px; left:10px; z-index:1;
+    animation: eyesMovement infinite 3s;
+  }
+  #pupil1 {
+    width:20px; height:20px; background-color:#06b6d4;
+    position:absolute; top:50px; right:50px; z-index:1;
+    animation: eyesMovement infinite 3s;
+  }
+  @keyframes eyesMovement {
+    0%,49%  { transform:translateX(0px); }
+    50%,99% { transform:translateX(10px); }
+    100%    { transform:translateX(0px); }
+  }
+
+  /* Shadow */
+  #shadow {
+    background-color:#7c3aed;
+    width:140px; height:140px;
+    position:absolute; border-radius:50%;
+    transform:rotateX(80deg);
+    filter:blur(24px);
+    top:80%;
+    animation: shadowMovement infinite 0.5s;
+  }
+  @keyframes shadowMovement {
+    0%,49%  { opacity:0.35; }
+    50%,100%{ opacity:0.12; }
+  }
+
+  /* â”€â”€ Loading text â”€â”€ */
+  .loading-headline {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-align: center;
+    margin-top: 52px;
+    margin-bottom: 6px;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.6s forwards;
+  }
+  .loading-headline span {
+    background: linear-gradient(90deg, #a78bfa, #38bdf8);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+  }
+
+  .loading-sub {
+    font-size: 12px;
+    color: #444;
+    font-weight: 400;
+    letter-spacing: 0.04em;
+    text-align: center;
+    margin-bottom: 32px;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.75s forwards;
+  }
+
+  /* â”€â”€ Progress bar â”€â”€ */
+  .progress-wrap {
+    width: 220px;
+    opacity: 0;
+    animation: fadeUp 0.6s ease 0.9s forwards;
+  }
+
+  .progress-track {
+    width: 100%; height: 2px;
+    background: #1a1a1a; border-radius: 99px;
+    overflow: visible; position: relative; margin-bottom: 14px;
+  }
+  .progress-fill {
+    height: 100%; width: 0%;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #7c3aed, #06b6d4);
+    transition: width 0.1s linear;
+    position: relative;
+  }
+  .progress-fill::after {
+    content:'';
+    position:absolute; right:-4px; top:50%; transform:translateY(-50%);
+    width:8px; height:8px; border-radius:50%;
+    background:#38bdf8;
+    box-shadow: 0 0 10px #38bdf8, 0 0 20px #7c3aed;
+    opacity:0; transition:opacity 0.3s;
+  }
+  .progress-fill.started::after { opacity:1; }
+
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .status {
+    font-size: 10px; font-weight: 600;
+    letter-spacing: 0.1em; text-transform: uppercase; color: #333;
+  }
+  .percent {
+    font-size: 10px; font-weight: 600;
+    color: #333; font-variant-numeric: tabular-nums;
+    letter-spacing: 0.06em;
+  }
+
+  /* â”€â”€ Done â”€â”€ */
+  .done-wrap {
+    margin-top: 28px;
+    display: flex; flex-direction: column; align-items: center; gap: 10px;
+    opacity: 0; transition: opacity 0.4s;
+  }
+  .done-wrap.show { opacity: 1; }
+
+  .done-check {
+    width: 40px; height: 40px; border-radius: 50%;
+    background: linear-gradient(135deg, #7c3aed, #06b6d4);
+    display: flex; align-items: center; justify-content: center;
+    transform: scale(0.4);
+    transition: transform 0.45s cubic-bezier(.175,.885,.32,1.275);
+  }
+  .done-check.pop { transform: scale(1); }
+  .done-check svg { width:18px; height:18px; }
+
+  .done-label {
+    font-size: 11px; font-weight: 600; letter-spacing: 0.14em;
+    text-transform: uppercase; color: #555;
+    opacity: 0; transition: opacity 0.4s 0.25s;
+  }
+  .done-label.show { opacity: 1; }
+
+  @keyframes fadeUp {
+    from { opacity:0; transform:translateY(10px); }
+    to   { opacity:1; transform:translateY(0); }
+  }
+</style>
+</head>
+<body>
+
+<canvas id="bitmapCanvas"></canvas>
+<div class="blob blob-1"></div>
+<div class="blob blob-2"></div>
+
+<div class="wrapper">
+
+  <div class="app-label">PitchOS</div>
+
+  <!-- Ghost -->
+  <div id="ghost">
+    <div id="red">
+      <div id="pupil"></div>
+      <div id="pupil1"></div>
+      <div id="eye"></div>
+      <div id="eye1"></div>
+      <div id="top0"></div>
+      <div id="top1"></div>
+      <div id="top2"></div>
+      <div id="top3"></div>
+      <div id="top4"></div>
+      <div id="st0"></div>
+      <div id="st1"></div>
+      <div id="st2"></div>
+      <div id="st3"></div>
+      <div id="st4"></div>
+      <div id="st5"></div>
+      <div id="an1"></div>
+      <div id="an2"></div>
+      <div id="an3"></div>
+      <div id="an4"></div>
+      <div id="an5"></div>
+      <div id="an6"></div>
+      <div id="an7"></div>
+      <div id="an8"></div>
+      <div id="an9"></div>
+      <div id="an10"></div>
+      <div id="an11"></div>
+      <div id="an12"></div>
+      <div id="an13"></div>
+      <div id="an14"></div>
+      <div id="an15"></div>
+      <div id="an16"></div>
+      <div id="an17"></div>
+      <div id="an18"></div>
+    </div>
+    <div id="shadow"></div>
+  </div>
+
+  <!-- Text -->
+  <div class="loading-headline">Setting up your <span>workspace</span></div>
+  <div class="loading-sub">Hang tight â€” this only takes a second</div>
+
+  <!-- Progress -->
+  <div class="progress-wrap">
+    <div class="progress-track">
+      <div class="progress-fill" id="progressFill"></div>
+    </div>
+    <div class="status-row">
+      <div class="status"  id="statusText">Initializing...</div>
+      <div class="percent" id="percentText">0%</div>
+    </div>
+  </div>
+
+  <!-- Done -->
+  <div class="done-wrap" id="doneWrap">
+    <div class="done-check" id="doneCheck">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+        <polyline points="20 6 9 17 4 12"/>
+      </svg>
+    </div>
+    <div class="done-label" id="doneLabel">You're all set</div>
+  </div>
+
+</div>
+
+<script>
+/* â”€â”€ Progress logic â”€â”€ */
+const STEPS = [
+  { at:0,  label:'Initializing...'        },
+  { at:18, label:'Loading your profile...' },
+  { at:35, label:'Syncing preferences...'  },
+  { at:52, label:'Preparing tools...'      },
+  { at:70, label:'Almost there...'         },
+  { at:88, label:'Finishing up...'         },
+  { at:99, label:'Ready!'                  },
+];
+
+let progress = 0;
+const fill    = document.getElementById('progressFill');
+const statusEl= document.getElementById('statusText');
+const pctEl   = document.getElementById('percentText');
+const doneWrap= document.getElementById('doneWrap');
+const doneChk = document.getElementById('doneCheck');
+const doneLbl = document.getElementById('doneLabel');
+
+function speed(p){
+  if(p<40) return 0.55+Math.random()*0.4;
+  if(p<72) return 0.28+Math.random()*0.25;
+  if(p<90) return 0.12+Math.random()*0.15;
+  return 0.04+Math.random()*0.06;
+}
+function label(p){ let l=STEPS[0].label; for(const s of STEPS) if(p>=s.at) l=s.label; return l; }
+
+setTimeout(()=>{
+  fill.classList.add('started');
+  (function tick(){
+    if(progress>=100){
+      fill.style.width='100%'; pctEl.textContent='100%';
+      statusEl.style.opacity='0';
+      setTimeout(()=>{
+        doneWrap.classList.add('show');
+        setTimeout(()=>doneChk.classList.add('pop'),80);
+        setTimeout(()=>doneLbl.classList.add('show'),320);
+      },350);
+      return;
+    }
+    progress=Math.min(100,progress+speed(progress));
+    fill.style.width=progress+'%';
+    pctEl.textContent=Math.floor(progress)+'%';
+    statusEl.textContent=label(Math.floor(progress));
+    requestAnimationFrame(tick);
+  })();
+}, 1000);
+
+/* â”€â”€ Bitmap cursor â”€â”€ */
+(function(){
+  const canvas=document.getElementById('bitmapCanvas'),ctx=canvas.getContext('2d');
+  const CELL=18; let W,H,cols,rows,cells=[];
+  const COLORS=[[139,92,246],[99,102,241],[59,130,246],[6,182,212],[255,255,255]];
+  function resize(){ W=canvas.width=window.innerWidth; H=canvas.height=window.innerHeight; cols=Math.ceil(W/CELL); rows=Math.ceil(H/CELL); cells=[]; for(let r=0;r<rows;r++) for(let c=0;c<cols;c++) cells.push({c,r,alpha:0,color:COLORS[0],decay:0}); }
+  window.addEventListener('resize',resize); resize();
+  window.addEventListener('mousemove',e=>{
+    const mcx=Math.floor(e.clientX/CELL),mcy=Math.floor(e.clientY/CELL),R=4;
+    for(let dr=-R;dr<=R;dr++) for(let dc=-R;dc<=R;dc++){
+      const dist=Math.sqrt(dr*dr+dc*dc); if(dist>R) continue;
+      const tr=mcy+dr,tc=mcx+dc; if(tr<0||tr>=rows||tc<0||tc>=cols) continue;
+      const cell=cells[tr*cols+tc],s=1-dist/R;
+      if(Math.random()<s*0.85){ cell.color=COLORS[Math.floor(Math.random()*COLORS.length)]; cell.alpha=s*(0.55+Math.random()*0.35); cell.decay=0.012+Math.random()*0.018; }
+    }
+  });
+  (function loop(){ ctx.clearRect(0,0,W,H); for(const cell of cells){ if(cell.alpha<=0) continue; const [r,g,b]=cell.color; ctx.fillStyle=`rgba(${r},${g},${b},${cell.alpha})`; ctx.fillRect(cell.c*CELL+1,cell.r*CELL+1,CELL-2,CELL-2); cell.alpha=Math.max(0,cell.alpha-cell.decay); } requestAnimationFrame(loop); })();
+})();
+</script>
+<script src="app-flow.js"></script>
+</body>
+</html>
+

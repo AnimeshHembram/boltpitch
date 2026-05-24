@@ -1,0 +1,1200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PitchIQ — Analyze Your Pitch</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Barlow+Condensed:wght@700;800;900&display=swap');
+
+  :root { --purple:#7c3aed; --cyan:#06b6d4; --white:#fff; --bg:#000; }
+  *,*::before,*::after { box-sizing:border-box; margin:0; padding:0; }
+  html { scroll-behavior:smooth; }
+
+  body {
+    background:#000; color:#fff;
+    font-family:'Space Grotesk',sans-serif;
+    overflow-x:hidden; cursor:none;
+  }
+
+  const API_KEY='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';
+/* ── Cursor ── */
+  #cursor {
+    width:10px;height:10px;background:#fff;border-radius:50%;
+    position:fixed;top:0;left:0;pointer-events:none;z-index:9999;
+    mix-blend-mode:difference;
+  }
+  #cursor-ring {
+    width:36px;height:36px;border:1.5px solid rgba(255,255,255,0.35);
+    border-radius:50%;position:fixed;top:0;left:0;pointer-events:none;z-index:9998;
+    transition:transform 0.08s ease,width 0.3s,height 0.3s;
+  }
+
+  /* ── Nav ── */
+  nav {
+    position:fixed;top:0;left:0;right:0;z-index:100;
+    display:flex;align-items:center;justify-content:space-between;
+    padding:28px 48px;
+  }
+  .nav-logo {
+    font-family:'Barlow Condensed',sans-serif;font-size:24px;font-weight:800;
+    letter-spacing:0.12em;color:#fff;text-decoration:none;
+    transition:color 0.4s ease;
+  }
+  .nav-avatar {
+    width:40px;height:40px;border-radius:50%;
+    border:1.5px solid rgba(255,255,255,0.25);background:transparent;
+    display:flex;align-items:center;justify-content:center;
+    font-size:20px;line-height:1;cursor:pointer;transition:border-color 0.2s;
+  }
+  .nav-avatar:hover { border-color:rgba(255,255,255,0.7); }
+
+  /* ── Hero ── */
+  .hero {
+    position:relative;z-index:1;min-height:100vh;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:0 24px;
+  }
+  .hero-headline {
+    font-family:'Barlow Condensed',sans-serif;
+    font-size:clamp(80px,16vw,220px);font-weight:800;
+    line-height:0.88;letter-spacing:-0.01em;
+    color:#fff;text-align:center;text-transform:uppercase;
+    opacity:0;transform:translateY(40px);
+    animation:heroIn 1s cubic-bezier(.16,1,.3,1) 0.3s forwards;
+  }
+  @keyframes heroIn { to { opacity:1;transform:translateY(0); } }
+
+  /* ── Marquee ── */
+  .marquee-section {
+    position:relative;z-index:1;background:#fff;padding:18px 0;overflow:hidden;
+  }
+  .marquee-track {
+    display:flex;white-space:nowrap;animation:marquee 22s linear infinite;
+  }
+  .marquee-item {
+    display:flex;align-items:center;gap:32px;padding:0 28px;
+    font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;
+    letter-spacing:0.1em;color:#000;flex-shrink:0;text-transform:uppercase;
+  }
+  .marquee-dot { width:6px;height:6px;border-radius:50%;background:#000;flex-shrink:0; }
+  @keyframes marquee { from{transform:translateX(0)} to{transform:translateX(-50%)} }
+
+  /* ── Orbit Section ── */
+  .orbit-section {
+    position:relative;z-index:1;background:#000;width:100%;height:100vh;overflow:hidden;
+  }
+  .orbit-scene {
+    position:absolute;top:0;left:0;width:100%;height:100%;overflow:hidden;
+  }
+
+  /* ── Footer ── */
+  .footer-strip {
+    position:relative;z-index:1;display:flex;align-items:center;
+    justify-content:space-between;padding:24px 48px;border-top:1px solid #1a1a1a;
+  }
+  .footer-strip-left { font-size:11px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#333; }
+  .footer-strip-right { display:flex;gap:24px; }
+  .footer-strip-right a { font-size:11px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#333;text-decoration:none;transition:color 0.2s; }
+  .footer-strip-right a:hover { color:#fff; }
+
+  /* ══ OVERLAYS ══ */
+  .overlay {
+    position:fixed;inset:0;z-index:1000;background:#000;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    padding:48px;opacity:0;pointer-events:none;
+    transition:opacity 0.4s cubic-bezier(.4,0,.2,1);overflow-y:auto;
+  }
+  .overlay.active { opacity:1;pointer-events:all; }
+  .overlay-close {
+    position:fixed;top:32px;right:40px;width:44px;height:44px;border-radius:50%;
+    border:1.5px solid #333;background:transparent;color:#fff;font-size:20px;
+    cursor:pointer;display:flex;align-items:center;justify-content:center;
+    transition:border-color 0.2s,transform 0.2s;z-index:1001;
+  }
+  .overlay-close:hover { border-color:#fff;transform:rotate(90deg); }
+  .overlay-tag { font-size:10px;font-weight:700;letter-spacing:0.2em;text-transform:uppercase;color:#444;margin-bottom:14px; }
+  .overlay-title {
+    font-family:'Barlow Condensed',sans-serif;font-size:clamp(40px,6vw,80px);
+    font-weight:900;text-transform:uppercase;letter-spacing:-0.01em;line-height:0.95;
+    color:#fff;text-align:center;margin-bottom:48px;
+  }
+
+  /* ── Common UI ── */
+  .ov-spinner {
+    width:40px;height:40px;border:2px solid #1a1a1a;border-top-color:#fff;
+    border-radius:50%;animation:spin 0.8s linear infinite;
+  }
+  @keyframes spin { to{transform:rotate(360deg)} }
+  .ov-loading-text { font-size:12px;color:#444;letter-spacing:0.08em;text-transform:uppercase;margin-top:16px; }
+
+  .ov-btn {
+    display:flex;align-items:center;justify-content:center;gap:10px;
+    padding:14px 28px;background:#fff;color:#000;border:none;border-radius:10px;
+    font-family:'Space Grotesk',sans-serif;font-size:13px;font-weight:700;
+    letter-spacing:0.1em;text-transform:uppercase;cursor:pointer;transition:background 0.2s;
+  }
+  .ov-btn:hover { background:#e0e0e0; }
+  .ov-btn:disabled { background:#111;color:#444;cursor:not-allowed; }
+
+  .score-green { color:#16a34a; }
+  .score-amber { color:#f59e0b; }
+  .score-red   { color:#dc2626; }
+  .bg-green22  { background:#16a34a22; }
+  .bg-amber22  { background:#f59e0b22; }
+  .bg-red22    { background:#dc262622; }
+  .border-green{ border-color:#16a34a; }
+  .border-amber{ border-color:#f59e0b; }
+  .border-red  { border-color:#dc2626; }
+
+  /* ══ OVERLAY 01 — 8-Dimension Scoring ══ */
+  .ov01-wrap { display:flex;gap:48px;width:100%;max-width:1100px;min-height:70vh;align-items:flex-start; }
+  .ov01-left { flex:0 0 400px;display:flex;flex-direction:column; }
+  .ov01-right {
+    flex:1;background:#0a0a0a;border:1px solid #1a1a1a;border-radius:20px;
+    padding:36px;min-height:500px;display:flex;flex-direction:column;justify-content:center;
+  }
+  .ov01-label { font-size:11px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#444;margin-bottom:8px; }
+  .ov01-textarea {
+    width:100%;background:#0a0a0a;border:1px solid #222;border-radius:10px;
+    padding:14px 16px;color:#fff;font-family:'Space Grotesk',sans-serif;
+    font-size:13px;line-height:1.6;resize:none;outline:none;transition:border-color 0.2s;
+  }
+  .ov01-textarea:focus { border-color:#444; }
+  .ov01-textarea::placeholder { color:#333; }
+  .ov01-select {
+    width:100%;background:#0a0a0a;border:1px solid #222;border-radius:10px;
+    padding:12px 14px;color:#fff;font-family:'Space Grotesk',sans-serif;
+    font-size:13px;outline:none;transition:border-color 0.2s;appearance:none;cursor:pointer;
+  }
+  .ov01-select:focus { border-color:#444; }
+  .ov01-select option { background:#111;color:#fff; }
+  .ov01-upload-btn {
+    display:inline-flex;align-items:center;gap:8px;padding:10px 16px;
+    border:1.5px solid #222;border-radius:8px;color:#555;font-size:12px;font-weight:600;
+    cursor:pointer;transition:border-color 0.2s,color 0.2s;
+  }
+  .ov01-upload-btn:hover { border-color:#555;color:#fff; }
+  .ov01-error { font-size:12px;color:#dc2626;margin-top:10px;min-height:16px; }
+
+  /* Guide */
+  .ov01-guide-title { font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#444;margin-bottom:18px; }
+  .ov01-guide-item { display:flex;gap:14px;align-items:flex-start;margin-bottom:14px; }
+  .ov01-guide-num { font-size:10px;font-weight:700;color:#333;width:20px;flex-shrink:0;padding-top:2px; }
+  .ov01-guide-label { font-size:12px;font-weight:700;color:#fff;margin-bottom:2px; }
+  .ov01-guide-desc { font-size:11px;color:#555;line-height:1.5;margin-bottom:4px; }
+  .ov01-guide-ex { font-size:11px;color:#333;font-style:italic;border-left:2px solid #1a1a1a;padding-left:10px; }
+
+  /* Results */
+  .ov01-total-num { font-family:'Barlow Condensed',sans-serif;font-size:80px;font-weight:900;line-height:1; }
+  .ov01-total-label { font-size:10px;font-weight:700;letter-spacing:0.16em;text-transform:uppercase;color:#444;margin-top:4px; }
+  .dim-row { display:flex;align-items:center;gap:12px;margin-bottom:10px; }
+  .dim-label { font-size:10px;font-weight:600;letter-spacing:0.06em;text-transform:uppercase;color:#666;width:140px;flex-shrink:0; }
+  .dim-track { flex:1;height:6px;background:#111;border-radius:99px;overflow:hidden; }
+  .dim-fill { height:100%;border-radius:99px;transform:scaleX(0);transform-origin:left;transition:transform 1s cubic-bezier(.4,0,.2,1); }
+  .dim-score { font-size:12px;font-weight:700;width:30px;text-align:right;flex-shrink:0; }
+  .ov01-summary { margin-top:20px;font-size:12px;color:#555;line-height:1.7;border-top:1px solid #111;padding-top:14px; }
+
+  /* ══ OVERLAY 02 — Written Feedback Q&A ══ */
+  .ov02-preview {
+    background:#0a0a0a;border:1px solid #1a1a1a;border-radius:10px;
+    padding:14px 18px;font-size:12px;color:#444;line-height:1.6;font-style:italic;
+    max-height:68px;overflow:hidden;position:relative;margin-bottom:28px;
+  }
+  .ov02-preview::after {
+    content:'';position:absolute;bottom:0;left:0;right:0;height:26px;
+    background:linear-gradient(transparent,#0a0a0a);
+  }
+  .ov02-no-pitch { display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;margin:40px auto;max-width:400px; }
+  .ov02-no-pitch-icon { font-size:36px; }
+  .ov02-no-pitch-title { font-size:18px;font-weight:700;color:#fff; }
+  .ov02-no-pitch-sub { font-size:13px;color:#555;line-height:1.7; }
+
+  .ov02-qa-item { margin-bottom:24px;opacity:0;transform:translateY(10px);animation:qaIn 0.45s ease forwards; }
+  @keyframes qaIn { to{opacity:1;transform:translateY(0)} }
+  .ov02-q { display:flex;align-items:flex-start;gap:12px;margin-bottom:8px; }
+  .ov02-q-num {
+    font-size:9px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;
+    padding:5px 10px;border-radius:999px;white-space:nowrap;flex-shrink:0;margin-top:3px;
+  }
+  .ov02-q-text {
+    font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:800;
+    text-transform:uppercase;color:#fff;line-height:1.1;
+  }
+  .ov02-a {
+    padding:16px 20px;border-radius:12px;background:#0a0a0a;
+    border:1px solid #1a1a1a;border-left:3px solid;font-size:13px;color:#aaa;line-height:1.7;
+  }
+  .ov02-score-chip {
+    display:inline-flex;align-items:center;gap:6px;font-size:11px;font-weight:700;
+    padding:4px 12px;border-radius:999px;margin-bottom:8px;
+  }
+  .ov02-next {
+    display:none;margin-top:32px;padding-top:24px;border-top:1px solid #1a1a1a;
+    flex-direction:column;align-items:center;gap:12px;
+  }
+  .ov02-next-label { font-size:11px;font-weight:600;letter-spacing:0.1em;text-transform:uppercase;color:#444; }
+
+  /* ══ OVERLAY 03 — Fix Suggestions ══ */
+  .fix-list { width:100%;max-width:600px;display:flex;flex-direction:column;gap:10px; }
+  .fix-item { display:flex;align-items:flex-start;gap:14px;padding:16px 20px;background:#0d0d0d;border:1px solid #1a1a1a;border-radius:12px; }
+  .fix-dot { width:10px;height:10px;border-radius:50%;flex-shrink:0;margin-top:4px; }
+  .fix-title { font-size:13px;font-weight:600;color:#fff;margin-bottom:3px; }
+  .fix-desc { font-size:11px;color:#555;line-height:1.5; }
+  .fix-no-data { font-size:14px;color:#444;text-align:center;margin:40px auto; }
+
+  /* ══ OVERLAY 04 — On Hold ══ */
+  .onhold-badge { border:1.5px solid #f59e0b;border-radius:999px;padding:10px 28px;color:#f59e0b;font-size:12px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;margin-bottom:20px; }
+  .onhold-desc { font-size:14px;color:#555;text-align:center;max-width:400px;line-height:1.7; }
+
+  /* ══ OVERLAY 05 — Competitor ══ */
+  .comp-table { width:100%;max-width:640px;border-collapse:collapse; }
+  .comp-table th { font-size:10px;font-weight:700;letter-spacing:0.12em;text-transform:uppercase;color:#444;padding:10px 16px;border-bottom:1px solid #1a1a1a;text-align:left; }
+  .comp-table td { font-size:13px;color:#aaa;padding:14px 16px;border-bottom:1px solid #0d0d0d; }
+  .comp-table td:first-child { color:#fff;font-weight:600; }
+  .comp-table .you-row td { background:#0d1a0d; }
+  .comp-table .you-row td:first-child { color:#16a34a; }
+  .badge-win { background:#16a34a22;color:#16a34a;font-size:10px;font-weight:700;padding:3px 8px;border-radius:999px; }
+  .badge-lose { background:#dc262622;color:#dc2626;font-size:10px;font-weight:700;padding:3px 8px;border-radius:999px; }
+
+  /* ══ OVERLAY 06 — Re-Pitch ══ */
+  .repitch-wrap { width:100%;max-width:520px; }
+  .repitch-row { display:flex;align-items:center;gap:14px;margin-bottom:14px; }
+  .repitch-label { font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.08em;color:#555;width:130px;flex-shrink:0; }
+  .repitch-bar-wrap { flex:1;position:relative;height:8px;background:#111;border-radius:99px; }
+  .repitch-before { height:100%;border-radius:99px;background:#333;position:absolute;top:0;left:0;transition:width 1s ease; }
+  .repitch-after  { height:100%;border-radius:99px;background:#9333ea;position:absolute;top:0;left:0;transition:width 1.2s ease; }
+  .repitch-nums { display:flex;gap:5px;align-items:center;font-size:11px;font-weight:700;width:76px;flex-shrink:0; }
+  .repitch-old { color:#333; }
+  .repitch-arrow { color:#555; }
+  .repitch-new { color:#9333ea; }
+
+  /* ══ OVERLAY 07 — Market Size ══ */
+  .tam-grid { display:flex;gap:20px;flex-wrap:wrap;justify-content:center;width:100%;max-width:620px; }
+  .tam-card { flex:1;min-width:160px;background:#0d0d0d;border:1px solid #1a1a1a;border-radius:16px;padding:28px 24px;text-align:center; }
+  .tam-label { font-size:10px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#444;margin-bottom:10px; }
+  .tam-value { font-family:'Barlow Condensed',sans-serif;font-size:48px;font-weight:900;color:#fff;line-height:1; }
+  .tam-sub { font-size:11px;color:#555;margin-top:8px;line-height:1.5; }
+
+  /* ══ OVERLAY 08 — Before/After ══ */
+  .ba-wrap { width:100%;max-width:580px; }
+  .ba-header { display:flex;justify-content:space-between;margin-bottom:18px; }
+  .ba-lbl { font-size:10px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase; }
+  .ba-row { display:flex;align-items:center;gap:12px;margin-bottom:12px; }
+  .ba-dim { font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:0.07em;color:#555;width:120px;flex-shrink:0; }
+  .ba-bars { flex:1;display:flex;flex-direction:column;gap:4px; }
+  .ba-bar-b { height:5px;border-radius:99px;background:#222;transition:width 1s ease; }
+  .ba-bar-a { height:5px;border-radius:99px;background:#7c3aed;transition:width 1.2s ease; }
+  .ba-delta { font-size:11px;font-weight:700;color:#16a34a;width:34px;text-align:right;flex-shrink:0; }
+</style>
+</head>
+<body>
+
+<div id="cursor"></div>
+<div id="cursor-ring"></div>
+
+<!-- Nav -->
+<nav>
+  <a href="#" class="nav-logo" id="navLogo">PitchIQ</a>
+  <div id="navAvatar" class="nav-avatar"></div>
+</nav>
+
+<!-- Hero -->
+<section class="hero">
+  <h1 class="hero-headline" id="heroHeadline">
+    <span id="w1">Think</span><br>
+    <span id="w2">Search</span><br>
+    <span id="w3">Analyze</span><br>
+    <span id="w4">Win</span>
+  </h1>
+</section>
+
+<!-- Marquee -->
+<div class="marquee-section">
+  <div class="marquee-track" id="marqueeTrack"></div>
+</div>
+
+<!-- Orbit cards -->
+<section class="orbit-section">
+  <div class="orbit-scene" id="orbitScene"></div>
+</section>
+
+<!-- ══ OVERLAYS ══ -->
+
+<!-- 01 -->
+<div class="overlay" id="overlay-01">
+  <button class="overlay-close" onclick="closeOverlay()">✕</button>
+  <div class="ov01-wrap">
+    <div class="ov01-left">
+      <div class="overlay-tag">Feature 01</div>
+      <div class="overlay-title" style="font-size:clamp(28px,4vw,52px);text-align:left;margin-bottom:24px;">8-Dimension<br>Scoring</div>
+      <div class="ov01-label">What problem are you solving?</div>
+      <textarea id="pitchProblem" class="ov01-textarea" style="height:90px;margin-bottom:14px;" placeholder="e.g. 73% of founders fail to raise because investors don't understand their market..."></textarea>
+      <div class="ov01-label">What is your solution?</div>
+      <textarea id="pitchSolution" class="ov01-textarea" style="height:90px;margin-bottom:14px;" placeholder="e.g. PitchIQ uses AI to score pitches across 8 investor dimensions in 30 seconds..."></textarea>
+      <div style="display:flex;gap:10px;margin-bottom:14px;">
+        <div style="flex:1;">
+          <div class="ov01-label">Country</div>
+          <select id="pitchCountry" class="ov01-select" onchange="loadStates()">
+            <option value="">Select country...</option>
+            <option>India</option><option>United States</option><option>United Kingdom</option>
+            <option>Germany</option><option>France</option><option>Singapore</option>
+            <option>UAE</option><option>Canada</option><option>Australia</option>
+            <option>Brazil</option><option>Japan</option><option>China</option>
+          </select>
+        </div>
+        <div style="flex:1;">
+          <div class="ov01-label">State / Region</div>
+          <select id="pitchState" class="ov01-select"><option value="">Select state...</option></select>
+        </div>
+      </div>
+      <label class="ov01-upload-btn" for="pitchFile">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+        <span id="fileLabel">Attach PDF or Image</span>
+        <input type="file" id="pitchFile" accept=".pdf,image/*" style="display:none" onchange="handleFile(this)">
+      </label>
+      <div class="ov01-error" id="ov01Error"></div>
+      <button class="ov-btn" id="analyzeBtn" onclick="analyzePitch()" style="margin-top:14px;">
+        Analyze Pitch
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+    <div class="ov01-right" id="ov01Right">
+      <div id="ov01Idle">
+        <div class="ov01-guide-title">✍️ How to write a great pitch</div>
+        <div class="ov01-guide-item"><div class="ov01-guide-num">01</div><div><div class="ov01-guide-label">Problem</div><div class="ov01-guide-desc">What painful problem are you solving? Who has it?</div><div class="ov01-guide-ex">"73% of founders fail to raise seed because investors don't understand their market."</div></div></div>
+        <div class="ov01-guide-item"><div class="ov01-guide-num">02</div><div><div class="ov01-guide-label">Solution</div><div class="ov01-guide-desc">What do you do? How does it solve the problem uniquely?</div><div class="ov01-guide-ex">"PitchIQ uses AI to score pitches across 8 dimensions in 30 seconds."</div></div></div>
+        <div class="ov01-guide-item"><div class="ov01-guide-num">03</div><div><div class="ov01-guide-label">Market</div><div class="ov01-guide-desc">TAM/SAM/SOM — how big is the opportunity?</div><div class="ov01-guide-ex">"$4.2B TAM, targeting $680M SAM in early-stage founder tools."</div></div></div>
+        <div class="ov01-guide-item"><div class="ov01-guide-num">04</div><div><div class="ov01-guide-label">Traction & Ask</div><div class="ov01-guide-desc">What have you built? Revenue, users, growth. What do you need?</div><div class="ov01-guide-ex">"500 beta users, 40% MoM growth. Raising $500K seed at $3M cap."</div></div></div>
+      </div>
+      <div id="ov01Loading" style="display:none;flex-direction:column;align-items:center;justify-content:center;height:100%;">
+        <div class="ov-spinner"></div>
+        <div class="ov-loading-text" id="loadingText">Reading your pitch...</div>
+      </div>
+      <div id="ov01Results" style="display:none;">
+        <div style="text-align:center;margin-bottom:28px;">
+          <div class="ov01-total-num" id="totalNum"></div>
+          <div class="ov01-total-label">Overall Score</div>
+        </div>
+        <div id="dimGrid"></div>
+        <div class="ov01-summary" id="ov01Summary"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 02 -->
+<div class="overlay" id="overlay-02" style="justify-content:flex-start;padding-top:72px;overflow-y:auto;">
+  <button class="overlay-close" onclick="closeOverlay()">✕</button>
+  <div style="width:100%;max-width:780px;">
+    <div class="overlay-tag">Feature 02</div>
+    <div class="overlay-title" style="font-size:clamp(32px,4vw,56px);text-align:left;margin-bottom:8px;">Written<br>Feedback</div>
+    <div id="ov02Preview" class="ov02-preview"></div>
+    <div class="ov02-no-pitch" id="ov02NoPitch" style="display:none;">
+      <div class="ov02-no-pitch-icon">⚠️</div>
+      <div class="ov02-no-pitch-title">No pitch analyzed yet.</div>
+      <div class="ov02-no-pitch-sub">Go to Card 01 first and analyze your pitch.</div>
+      <button class="ov-btn" style="max-width:200px;margin-top:12px;" onclick="closeOverlay();setTimeout(()=>openOverlay(1),300)">Go to Feature 01 →</button>
+    </div>
+    <div id="ov02Loading" style="display:none;flex-direction:column;align-items:center;margin-top:60px;">
+      <div class="ov-spinner"></div>
+      <div class="ov-loading-text" id="ov02LoadText">Generating feedback...</div>
+    </div>
+    <div id="ov02QA"></div>
+    <div class="ov02-next" id="ov02Next">
+      <div class="ov02-next-label">Ready to fix your weak points?</div>
+      <button class="ov-btn" style="max-width:260px;" onclick="closeOverlay();setTimeout(()=>openOverlay(3),300)">Go to Fix Suggestions →</button>
+    </div>
+  </div>
+</div>
+
+<!-- 03 -->
+<div class="overlay" id="overlay-03" style="justify-content:flex-start;padding-top:72px;overflow-y:auto;">
+  <button class="overlay-close" onclick="closeOverlay()">✕</button>
+  <div style="width:100%;max-width:640px;">
+    <div class="overlay-tag">Feature 03</div>
+    <div class="overlay-title" style="font-size:clamp(32px,4vw,56px);text-align:left;margin-bottom:28px;">Fix<br>Suggestions</div>
+    <div id="ov03Loading" style="display:none;flex-direction:column;align-items:center;margin-top:40px;">
+      <div class="ov-spinner"></div>
+      <div class="ov-loading-text">Generating fix suggestions...</div>
+    </div>
+    <div class="fix-list" id="ov03List"></div>
+  </div>
+</div>
+
+<!-- 04 -->
+<div class="overlay" id="overlay-04">
+  <button class="overlay-close" onclick="closeOverlay()">✕</button>
+  <div class="overlay-tag">Feature 04</div>
+  <div class="overlay-title">Live Streaming<br>Analysis</div>
+  <div class="onhold-badge">⏸ On Hold</div>
+  <div class="onhold-desc">Real-time pitch analysis during live presentations is in development. We're training our model on live delivery patterns — confidence, pacing, filler words and audience engagement. Coming soon.</div>
+</div>
+
+<!-- 05 -->
+<div class="overlay" id="overlay-05" style="justify-content:flex-start;padding-top:72px;overflow-y:auto;">
+  <button class="overlay-close" onclick="closeOverlay()">✕</button>
+  <div style="width:100%;max-width:780px;">
+    <div class="overlay-tag">Feature 05</div>
+    <div class="overlay-title" style="font-size:clamp(32px,4vw,56px);text-align:left;margin-bottom:20px;">Competitor<br>Intelligence</div>
+    <div id="ov05NoPitch" style="display:none;text-align:center;margin-top:40px;">
+      <div style="font-size:36px;margin-bottom:12px;">🔍</div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:8px;">No pitch analyzed yet.</div>
+      <div style="font-size:13px;color:#555;margin-bottom:20px;">Go to Feature 01 and analyze your pitch first.</div>
+      <button class="ov-btn" onclick="closeOverlay();setTimeout(()=>openOverlay(1),300)">Go to Feature 01 →</button>
+    </div>
+    <div id="ov05Loading" style="display:none;flex-direction:column;align-items:center;margin-top:60px;gap:16px;">
+      <div class="ov-spinner"></div>
+      <div class="ov-loading-text" id="ov05LoadText">Researching competitors...</div>
+    </div>
+    <div id="ov05Results"></div>
+    <div id="ov05Actions" style="margin-top:16px;display:none;">
+      <button class="ov-btn" style="font-size:12px;" onclick="initF05()">Refresh ↺</button>
+    </div>
+  </div>
+</div>
+
+<!-- 06 -->
+<div class="overlay" id="overlay-06" style="justify-content:flex-start;padding-top:72px;overflow-y:auto;">
+  <button class="overlay-close" onclick="closeOverlay()">✕</button>
+  <div style="width:100%;max-width:900px;">
+    <div class="overlay-tag">Feature 06</div>
+    <div class="overlay-title" style="font-size:clamp(32px,4vw,56px);text-align:left;margin-bottom:20px;">Re-Pitch<br>Mode</div>
+    <div style="display:flex;gap:36px;align-items:flex-start;flex-wrap:wrap;">
+      <div style="flex:1;min-width:280px;display:flex;flex-direction:column;gap:12px;">
+        <div style="font-size:11px;font-weight:700;letter-spacing:0.1em;text-transform:uppercase;color:#444;">Revise Your Pitch</div>
+        <textarea id="repitchInput" style="background:#0a0a0a;border:1px solid #222;border-radius:10px;padding:14px 16px;color:#fff;font-family:'Space Grotesk',sans-serif;font-size:13px;line-height:1.7;min-height:240px;outline:none;resize:vertical;width:100%;transition:border-color 0.2s;" placeholder="Paste your revised pitch here. Apply the fixes from Feature 03..." onfocus="this.style.borderColor='#444'" onblur="this.style.borderColor='#222'"></textarea>
+        <div id="ov06Error" style="font-size:12px;color:#dc2626;min-height:16px;"></div>
+        <button class="ov-btn" id="repitchBtn" onclick="doRepitch()" style="align-self:flex-start;">Analyze Revised Pitch →</button>
+        <div id="ov06Loading" style="display:none;flex-direction:column;align-items:center;gap:12px;margin-top:8px;">
+          <div class="ov-spinner"></div>
+          <div class="ov-loading-text" id="ov06LoadText">Re-reading your pitch...</div>
+        </div>
+        <div id="ov06ScoreDelta" style="display:none;background:#0a0a0a;border:1px solid #1a1a1a;border-radius:12px;padding:20px;text-align:center;margin-top:8px;"></div>
+      </div>
+      <div style="flex:1;min-width:260px;">
+        <div id="repitchWrap" class="repitch-wrap"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 07 -->
+<div class="overlay" id="overlay-07" style="justify-content:flex-start;padding-top:72px;overflow-y:auto;">
+  <button class="overlay-close" onclick="closeOverlay()">✕</button>
+  <div style="width:100%;max-width:780px;">
+    <div class="overlay-tag">Feature 07</div>
+    <div class="overlay-title" style="font-size:clamp(32px,4vw,56px);text-align:left;margin-bottom:20px;">Market Size<br>Data</div>
+    <div id="ov07NoPitch" style="display:none;text-align:center;margin-top:40px;">
+      <div style="font-size:36px;margin-bottom:12px;">📊</div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:8px;">No pitch analyzed yet.</div>
+      <div style="font-size:13px;color:#555;margin-bottom:20px;">Analyze your pitch in Feature 01 first.</div>
+      <button class="ov-btn" onclick="closeOverlay();setTimeout(()=>openOverlay(1),300)">Go to Feature 01 →</button>
+    </div>
+    <div id="ov07Loading" style="display:none;flex-direction:column;align-items:center;margin-top:60px;gap:16px;">
+      <div class="ov-spinner"></div>
+      <div class="ov-loading-text" id="ov07LoadText">Analyzing your market...</div>
+    </div>
+    <div id="ov07Results"></div>
+    <div id="ov07Actions" style="margin-top:16px;display:none;">
+      <button class="ov-btn" style="font-size:12px;" onclick="initF07()">Recalculate ↺</button>
+    </div>
+  </div>
+</div>
+
+<!-- 08 -->
+<div class="overlay" id="overlay-08" style="justify-content:flex-start;padding-top:72px;overflow-y:auto;">
+  <button class="overlay-close" onclick="closeOverlay()">✕</button>
+  <div style="width:100%;max-width:640px;">
+    <div class="overlay-tag">Feature 08</div>
+    <div class="overlay-title" style="font-size:clamp(32px,4vw,56px);text-align:left;margin-bottom:20px;">Before / After<br>Compare</div>
+    <div id="ov08NoPitch" style="display:none;text-align:center;margin-top:40px;">
+      <div style="font-size:36px;margin-bottom:12px;">📈</div>
+      <div style="font-size:16px;font-weight:700;margin-bottom:8px;">No data yet.</div>
+      <div style="font-size:13px;color:#555;margin-bottom:6px;">1. Analyze your pitch in Feature 01</div>
+      <div style="font-size:13px;color:#555;margin-bottom:20px;">2. Re-analyze a revised version in Feature 06</div>
+      <button class="ov-btn" onclick="closeOverlay();setTimeout(()=>openOverlay(1),300)">Start with Feature 01 →</button>
+    </div>
+    <div id="ov08TotalBar" style="display:none;background:#0a0a0a;border:1px solid #1a1a1a;border-radius:14px;padding:24px;margin-bottom:28px;display:none;"></div>
+    <div class="ba-wrap" id="baWrap"></div>
+    <div id="ov08GoF06" style="display:none;margin-top:20px;">
+      <div style="font-size:13px;color:#555;margin-bottom:12px;">Revise your pitch in Feature 06 to see the After scores.</div>
+      <button class="ov-btn" onclick="closeOverlay();setTimeout(()=>openOverlay(6),300)">Go to Re-Pitch Mode →</button>
+    </div>
+  </div>
+</div>
+
+<!-- Footer -->
+<div class="footer-strip">
+  <div class="footer-strip-left">© 2025 PitchIQ</div>
+  <div class="footer-strip-right">
+    <a href="#">Twitter</a><a href="#">LinkedIn</a><a href="#">Legal</a>
+  </div>
+</div>
+
+<script>
+const API_KEY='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';
+/* ── Cursor ── */
+const cursor=document.getElementById('cursor'),ring=document.getElementById('cursor-ring');
+let mx=0,my=0,rx=0,ry=0;
+document.addEventListener('mousemove',e=>{mx=e.clientX;my=e.clientY;cursor.style.transform=`translate(${mx-5}px,${my-5}px)`;});
+(function rf(){rx+=(mx-rx)*0.12;ry+=(my-ry)*0.12;ring.style.transform=`translate(${rx-18}px,${ry-18}px)`;requestAnimationFrame(rf);})();
+document.querySelectorAll('a,button').forEach(el=>{
+  el.addEventListener('mouseenter',()=>{ring.style.width='54px';ring.style.height='54px';ring.style.borderColor='rgba(124,58,237,0.6)';});
+  el.addEventListener('mouseleave',()=>{ring.style.width='36px';ring.style.height='36px';ring.style.borderColor='rgba(255,255,255,0.35)';});
+});
+
+/* ── Nav avatar ── */
+const navAvatar=document.getElementById('navAvatar');
+const savedAvatar=localStorage.getItem('pitchiq_avatar')||sessionStorage.getItem('pitchiq_avatar');
+if(savedAvatar){navAvatar.textContent=savedAvatar;}
+else{navAvatar.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#555" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';}
+window.addEventListener('storage',()=>{const v=localStorage.getItem('pitchiq_avatar')||sessionStorage.getItem('pitchiq_avatar');if(v)navAvatar.textContent=v;});
+
+/* ── Logo color on scroll ── */
+const logo=document.getElementById('navLogo');
+window.addEventListener('scroll',()=>{logo.style.color=window.scrollY>80?'#888':'#fff';});
+
+/* ── Language switcher ── */
+const LANGS=[
+  {words:['Think','Search','Analyze','Win']},
+  {words:['Denken','Suchen','Analysieren','Gewinnen']},
+  {words:['सोचो','खोजो','विश्लेषण','जीतो']},
+  {words:['考える','探す','分析する','勝つ']},
+  {words:['思考','搜索','分析','赢']},
+  {words:['Думай','Ищи','Анализируй','Побеждай']},
+  {words:['فكر','ابحث','حلّل','افوز']},
+  {words:['Piensa','Busca','Analiza','Gana']},
+  {words:['Penser','Chercher','Analyser','Gagner']},
+  {words:['생각','검색','분석','승리']},
+];
+let li=0;
+const hl=document.getElementById('heroHeadline');
+setInterval(()=>{
+  li=(li+1)%LANGS.length;
+  hl.style.transition='opacity 0.4s';hl.style.opacity='0';
+  setTimeout(()=>{
+    ['w1','w2','w3','w4'].forEach((id,i)=>document.getElementById(id).textContent=LANGS[li].words[i]);
+    hl.style.opacity='1';
+  },400);
+},5000);
+
+/* ── Marquee ── */
+const WORDS=['8-Dimension Scoring','Written Feedback','Fix Suggestions','Live Streaming Analysis','Competitor Intelligence','Re-Pitch Mode','Market Size Data','Before/After Compare'];
+const mtrack=document.getElementById('marqueeTrack');
+[...WORDS,...WORDS,...WORDS,...WORDS].forEach(w=>{
+  const item=document.createElement('div');item.className='marquee-item';
+  item.innerHTML=`<span class="marquee-dot"></span><span>${w}</span>`;
+  mtrack.appendChild(item);
+});
+
+/* ── Orbit Cards ── */
+(function(){
+  const scene=document.getElementById('orbitScene');
+  const CARDS=[
+    {num:'01',title:'8-Dimension Scoring', desc:'Score across 8 investor dimensions', bg:'#2563eb',color:'#fff'},
+    {num:'02',title:'Written Feedback',    desc:'Detailed feedback per dimension',    bg:'#ea580c',color:'#fff'},
+    {num:'03',title:'Fix Suggestions',     desc:'Actionable fixes for weak areas',    bg:'#db2777',color:'#fff'},
+    {num:'04',title:'Live Streaming',      desc:'Real-time pitch analysis',           bg:'#f59e0b',color:'#000'},
+    {num:'05',title:'Competitor Intel',    desc:'Stack up vs competitors',            bg:'#16a34a',color:'#fff'},
+    {num:'06',title:'Re-Pitch Mode',       desc:'Track score improvement',            bg:'#9333ea',color:'#fff'},
+    {num:'07',title:'Market Size Data',    desc:'Auto-pull TAM/SAM/SOM data',        bg:'#ffffff',color:'#000'},
+    {num:'08',title:'Before/After Compare',desc:'Compare scores before & after',     bg:'#dc2626',color:'#fff'},
+  ];
+  const cardEls=CARDS.map((c,i)=>{
+    const el=document.createElement('div');
+    el.style.cssText=['position:absolute','width:190px','height:190px','border-radius:18px',
+      'padding:22px 18px','box-sizing:border-box','overflow:hidden',
+      `background:${c.bg}`,`color:${c.color}`,'display:flex','flex-direction:column',
+      'justify-content:flex-end','gap:4px','cursor:pointer','will-change:transform','top:0','left:0'].join(';');
+    el.addEventListener('click',()=>openOverlay(i+1));
+    el.innerHTML=`
+      <div style="font-size:9px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;opacity:0.45;margin-bottom:6px;">${c.num}</div>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-size:24px;font-weight:900;text-transform:uppercase;letter-spacing:0.01em;line-height:1.0;word-break:break-word;">${c.title}</div>
+      <div style="font-size:10px;font-weight:500;line-height:1.4;opacity:0.6;margin-top:6px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;">${c.desc}</div>`;
+    scene.appendChild(el);
+    return el;
+  });
+  const COUNT=cardEls.length,TILT=-30*Math.PI/180;
+  let angle=0,paused=false;
+  function render(){
+    const W=scene.offsetWidth,H=scene.offsetHeight,cx=W/2,cy=H/2;
+    const RX=Math.min(W*0.28,260),RY=95;
+    cardEls.forEach((el,i)=>{
+      const a=angle+(i/COUNT)*Math.PI*2;
+      const ex=RX*Math.cos(a),ey=RY*Math.sin(a);
+      const x=ex*Math.cos(TILT)-ey*Math.sin(TILT);
+      const y=ex*Math.sin(TILT)+ey*Math.cos(TILT);
+      const depth=Math.sin(a),nd=(depth+1)/2;
+      const scale=0.55+nd*0.55,opacity=0.25+nd*0.75;
+      el.style.transform=`translate(${cx+x-95}px,${cy+y-95}px) scale(${scale}) rotateX(${Math.cos(a)*6}deg) rotateZ(${-Math.sin(a)*10}deg)`;
+      el.style.opacity=opacity;el.style.zIndex=Math.round(nd*100);
+    });
+  }
+  (function loop(){if(!paused)angle+=0.007;render();requestAnimationFrame(loop);})();
+  let dx=null,sa=0;
+  scene.addEventListener('mousedown',e=>{dx=e.clientX;sa=angle;paused=true;});
+  window.addEventListener('mouseup',()=>{paused=false;dx=null;});
+  window.addEventListener('mousemove',e=>{if(dx===null)return;angle=sa-(e.clientX-dx)*0.006;render();});
+  window.addEventListener('resize',render);
+})();
+
+/* ── State loader ── */
+const STATES={
+  'India':['Andhra Pradesh','Bihar','Delhi','Gujarat','Karnataka','Kerala','Madhya Pradesh','Maharashtra','Punjab','Rajasthan','Tamil Nadu','Telangana','Uttar Pradesh','West Bengal'],
+  'United States':['California','Florida','Georgia','Illinois','New York','Ohio','Pennsylvania','Texas','Washington'],
+  'United Kingdom':['England','Northern Ireland','Scotland','Wales'],
+  'Germany':['Bavaria','Berlin','Hamburg','North Rhine-Westphalia','Saxony'],
+  'Canada':['Alberta','British Columbia','Ontario','Quebec'],
+  'Australia':['New South Wales','Queensland','South Australia','Victoria','Western Australia'],
+};
+function loadStates(){
+  const c=document.getElementById('pitchCountry').value;
+  const s=document.getElementById('pitchState');
+  s.innerHTML='<option value="">Select state...</option>';
+  (STATES[c]||[]).forEach(st=>{const o=document.createElement('option');o.textContent=st;s.appendChild(o);});
+}
+
+/* ── Global store ── */
+window.pStore={pitchText:'',f2dims:[]};
+
+/* ── Overlay open/close ── */
+const DIMS_BASE=[
+  {label:'Clarity',        before:52,after:81},
+  {label:'Problem Fit',    before:60,after:88},
+  {label:'Market Size',    before:44,after:75},
+  {label:'Traction',       before:70,after:91},
+  {label:'Team Strength',  before:65,after:84},
+  {label:'Business Model', before:48,after:79},
+  {label:'Competitive Edge',before:38,after:72},
+  {label:'Ask & Use',      before:30,after:68},
+];
+
+function openOverlay(id){
+  document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('active'));
+  const ov=document.getElementById('overlay-0'+id);
+  if(!ov)return;
+  ov.classList.add('active');
+  document.body.style.overflow='hidden';
+  if(id===2)initF02();
+  if(id===3)initF03();
+  if(id===5)initF05();
+  if(id===6)initF06();
+  if(id===7)initF07();
+  if(id===8)initF08();
+}
+function closeOverlay(){
+  document.querySelectorAll('.overlay').forEach(o=>o.classList.remove('active'));
+  document.body.style.overflow='';
+}
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeOverlay();});
+
+/* ── Helpers ── */
+function scoreColor(s){return s>=70?'#16a34a':s>=45?'#f59e0b':'#dc2626';}
+function scoreClass(s){return s>=70?'score-green':s>=45?'score-amber':'score-red';}
+function scoreBg(s){return s>=70?'bg-green22':s>=45?'bg-amber22':'bg-red22';}
+function scoreBorder(s){return s>=70?'border-green':s>=45?'border-amber':'border-red';}
+function scoreLabel(s){return s>=70?'Strong':s>=45?'Needs Work':'Weak';}
+
+/* ── Feature 01 — Analyze ── */
+let uploadedData=null,uploadedType=null;
+function handleFile(input){
+  const f=input.files[0];if(!f)return;
+  document.getElementById('fileLabel').textContent=f.name;
+  const reader=new FileReader();
+  reader.onload=e=>{uploadedData=e.target.result.split(',')[1];uploadedType=f.type;};
+  reader.readAsDataURL(f);
+}
+
+async function analyzePitch(){
+  const prob=document.getElementById('pitchProblem').value.trim();
+  const sol =document.getElementById('pitchSolution').value.trim();
+  const cty =document.getElementById('pitchCountry').value;
+  const sta =document.getElementById('pitchState').value;
+  const errEl=document.getElementById('ov01Error');
+  errEl.textContent='';
+  if(!prob&&!sol&&!uploadedData){errEl.textContent='Please describe your problem and solution.';return;}
+
+  const text=[prob?'Problem: '+prob:'',sol?'Solution: '+sol:'',cty?'Market: '+cty+(sta?', '+sta:''):''].filter(Boolean).join('\n');
+  window.pStore.pitchText=text;window.pStore.country=cty;window.pStore.state=sta;
+
+  document.getElementById('ov01Idle').style.display='none';
+  document.getElementById('ov01Results').style.display='none';
+  document.getElementById('ov01Loading').style.display='flex';
+  document.getElementById('analyzeBtn').disabled=true;
+
+  const msgs=['Reading your pitch...','Analyzing dimensions...','Scoring 8 dimensions...','Calculating results...'];
+  let mi=0;
+  const li=setInterval(()=>{document.getElementById('loadingText').textContent=msgs[mi++%msgs.length];},1800);
+
+  try{
+    const body={model:'claude-sonnet-4-20250514',max_tokens:900,
+      system:'Expert pitch coach. Return ONLY valid JSON: {"scores":{"Clarity":0,"Problem_Fit":0,"Market_Size":0,"Traction":0,"Team_Strength":0,"Business_Model":0,"Competitive_Edge":0,"Ask_and_Use":0},"summary":"1-2 sentences"}. Scores 0-100.',
+      messages:[]};
+    if(uploadedData){
+      const isImg=uploadedType.startsWith('image/');
+      body.messages=[{role:'user',content:[
+        isImg?{type:'image',source:{type:'base64',media_type:uploadedType,data:uploadedData}}
+             :{type:'document',source:{type:'base64',media_type:'application/pdf',data:uploadedData}},
+        {type:'text',text:'Analyze this pitch: '+text}
+      ]}];
+    }else{body.messages=[{role:'user',content:'Analyze this startup pitch: '+text}];}
+
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',headers:{'Content-Type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify(body)
+    });
+    const data=await res.json();clearInterval(li);
+    if(data.error)throw new Error(data.error.message);
+    const raw=data.content?.find(b=>b.type==='text')?.text||'{}';
+    showResults(JSON.parse(raw.replace(/```json|```/g,'').trim()));
+  }catch(err){
+    clearInterval(li);
+    document.getElementById('ov01Loading').style.display='none';
+    document.getElementById('ov01Idle').style.display='block';
+    document.getElementById('analyzeBtn').disabled=false;
+    errEl.textContent='Demo mode — showing sample scores.';
+    setTimeout(()=>{
+      showResults({scores:{Clarity:72,Problem_Fit:65,Market_Size:48,Traction:34,Team_Strength:80,Business_Model:58,Competitive_Edge:42,Ask_and_Use:61},summary:'Demo scores. Add your Anthropic API key for real AI scoring.'});
+      errEl.textContent='';
+    },600);
+  }
+}
+
+function showResults(parsed){
+  document.getElementById('ov01Loading').style.display='none';
+  document.getElementById('ov01Results').style.display='block';
+  document.getElementById('analyzeBtn').disabled=false;
+  const scores=parsed.scores||{};
+  const keyMap={Clarity:'Clarity',Problem_Fit:'Problem Fit',Market_Size:'Market Size',Traction:'Traction',Team_Strength:'Team Strength',Business_Model:'Business Model',Competitive_Edge:'Competitive Edge',Ask_and_Use:'Ask & Use'};
+  const vals=Object.values(scores);
+  const total=vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length):0;
+  document.getElementById('totalNum').textContent=total;
+  document.getElementById('totalNum').className='ov01-total-num '+scoreClass(total);
+  const grid=document.getElementById('dimGrid');grid.innerHTML='';
+  Object.entries(keyMap).forEach(([k,label])=>{
+    const s=scores[k]||0,col=scoreColor(s);
+    const row=document.createElement('div');row.className='dim-row';
+    row.innerHTML=`<div class="dim-label">${label}</div><div class="dim-track"><div class="dim-fill" style="background:${col}" data-w="${s}"></div></div><div class="dim-score" style="color:${col}">${s}</div>`;
+    grid.appendChild(row);
+  });
+  requestAnimationFrame(()=>{grid.querySelectorAll('.dim-fill').forEach(f=>f.style.transform=`scaleX(${parseInt(f.dataset.w)/100})`);});
+  document.getElementById('ov01Summary').textContent=parsed.summary||'';
+  // Save for F02/F03
+  window.pStore.lastScores=scores;
+}
+
+/* ── Feature 02 — Q&A Feedback ── */
+const F2_DIMS=[
+  {key:'Clarity',         label:'How clear is the pitch?'},
+  {key:'Problem_Fit',     label:'How strong is the problem fit?'},
+  {key:'Market_Size',     label:'How compelling is the market size?'},
+  {key:'Traction',        label:'How convincing is the traction?'},
+  {key:'Team_Strength',   label:'How strong is the team?'},
+  {key:'Business_Model',  label:'How solid is the business model?'},
+  {key:'Competitive_Edge',label:'How sharp is the competitive edge?'},
+  {key:'Ask_and_Use',     label:'How clear is the ask & use of funds?'},
+];
+
+async function initF02(){
+  const pitch=window.pStore.pitchText||'';
+  const prevEl=document.getElementById('ov02Preview');
+  const noPitch=document.getElementById('ov02NoPitch');
+  const loading=document.getElementById('ov02Loading');
+  const qa=document.getElementById('ov02QA');
+  const next=document.getElementById('ov02Next');
+  noPitch.style.display='none';loading.style.display='none';
+  qa.innerHTML='';next.style.display='none';
+
+  if(!pitch){noPitch.style.display='flex';prevEl.textContent='';return;}
+  prevEl.textContent='"'+pitch.slice(0,150)+(pitch.length>150?'…':'')+'"';
+  loading.style.display='flex';
+
+  const msgs=['Reading pitch...','Crafting questions...','Writing answers...'];
+  let mi=0;
+  const li=setInterval(()=>{document.getElementById('ov02LoadText').textContent=msgs[mi++%msgs.length];},1800);
+
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',headers:{'Content-Type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1400,
+        system:'Expert pitch coach. Return ONLY valid JSON: {"dimensions":[{"key":"Clarity","score":0,"feedback":"2-3 sentence specific feedback"},...]}. Keys: Clarity,Problem_Fit,Market_Size,Traction,Team_Strength,Business_Model,Competitive_Edge,Ask_and_Use. Scores 0-100.',
+        messages:[{role:'user',content:'Analyze this pitch: '+pitch}]})
+    });
+    const data=await res.json();clearInterval(li);
+    if(data.error)throw new Error(data.error.message);
+    const raw=data.content?.find(b=>b.type==='text')?.text||'{}';
+    const parsed=JSON.parse(raw.replace(/```json|```/g,'').trim());
+    window.pStore.f2dims=parsed.dimensions||[];
+    renderF02(parsed.dimensions||[]);
+  }catch(err){
+    clearInterval(li);
+    const demo=[
+      {key:'Clarity',         score:72,feedback:'Your opening is engaging but the core problem needs a sharper one-liner. Lead with the pain, not the product. Investors decide in 10 seconds.'},
+      {key:'Problem_Fit',     score:65,feedback:'The problem-solution fit is logical but not urgent enough. Add a specific data point about frequency and cost of the problem.'},
+      {key:'Market_Size',     score:48,feedback:'Market sizing feels top-down. Rebuild bottom-up: target customers × average deal size = credible SAM investors will trust.'},
+      {key:'Traction',        score:34,feedback:'No traction evidence shown. Even early signals matter — beta users, LOIs, waitlist size, or pilot revenue all build confidence.'},
+      {key:'Team_Strength',   score:80,feedback:'Strong founder-market fit. The team effectively shows domain expertise. Consider adding advisors to strengthen credibility.'},
+      {key:'Business_Model',  score:58,feedback:'Revenue model is clear but unit economics are missing. Show CAC, LTV, and payback period to prove you understand the math.'},
+      {key:'Competitive_Edge',score:42,feedback:'Competitive differentiation is weak. A 2×2 matrix showing where you win vs alternatives would make your moat immediately clear.'},
+      {key:'Ask_and_Use',     score:61,feedback:'The ask is stated but use of funds is vague. Break it down: 40% product, 35% sales, 25% ops — show what milestones it unlocks.'},
+    ];
+    window.pStore.f2dims=demo;
+    renderF02(demo);
+  }
+}
+
+function renderF02(dims){
+  document.getElementById('ov02Loading').style.display='none';
+  const qa=document.getElementById('ov02QA');qa.innerHTML='';
+  const next=document.getElementById('ov02Next');
+
+  dims.forEach((d,i)=>{
+    const qLabel=F2_DIMS.find(k=>k.key===d.key)?.label||d.key.replace(/_/g,' ');
+    const s=d.score;
+    const numClass=scoreBg(s)+' '+scoreClass(s);
+    const borderClass=scoreBorder(s);
+    const chipClass=scoreBg(s)+' '+scoreClass(s);
+    const item=document.createElement('div');
+    item.className='ov02-qa-item';
+    item.style.animationDelay=(i*0.07)+'s';
+    item.innerHTML=`
+      <div class="ov02-q">
+        <div class="ov02-q-num ${numClass}">${String(i+1).padStart(2,'0')}</div>
+        <div class="ov02-q-text">${qLabel}</div>
+      </div>
+      <div class="ov02-a ${borderClass}">
+        <div class="ov02-score-chip ${chipClass}">${s}/100 — ${scoreLabel(s)}</div>
+        <div>${d.feedback}</div>
+      </div>`;
+    qa.appendChild(item);
+  });
+  next.style.display='flex';
+}
+
+/* ── Feature 03 — Fix Suggestions ── */
+async function initF03(){
+  const pitch=window.pStore.pitchText||'';
+  const dims=window.pStore.f2dims||[];
+  const list=document.getElementById('ov03List');
+  const loading=document.getElementById('ov03Loading');
+  list.innerHTML='';
+
+  if(!pitch&&!dims.length){
+    list.innerHTML='<div class="fix-no-data">Go to Feature 01 first to analyze your pitch.</div>';
+    return;
+  }
+
+  // If we have dims from F02, generate fixes from them
+  if(dims.length){
+    renderF03FromDims(dims);
+    return;
+  }
+
+  loading.style.display='flex';
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',headers:{'Content-Type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,
+        system:'Expert pitch coach. Return ONLY valid JSON: {"fixes":[{"priority":"high|medium|low","title":"short title","fix":"specific 1-2 sentence actionable fix"},...]}. 5-7 fixes ordered by priority.',
+        messages:[{role:'user',content:'Give fix suggestions for this pitch: '+pitch}]})
+    });
+    const data=await res.json();loading.style.display='none';
+    if(data.error)throw new Error(data.error.message);
+    const raw=data.content?.find(b=>b.type==='text')?.text||'{}';
+    const parsed=JSON.parse(raw.replace(/```json|```/g,'').trim());
+    renderF03Fixes(parsed.fixes||[]);
+  }catch(err){
+    loading.style.display='none';
+    renderF03FromDims(dims.length?dims:getDefaultDims());
+  }
+}
+
+function getDefaultDims(){
+  return[
+    {key:'Clarity',score:72,feedback:'Your opening needs a sharper one-liner.'},
+    {key:'Market_Size',score:48,feedback:'Market sizing feels top-down.'},
+    {key:'Traction',score:34,feedback:'No traction evidence shown.'},
+    {key:'Competitive_Edge',score:42,feedback:'Competitive differentiation is weak.'},
+    {key:'Ask_and_Use',score:61,feedback:'Use of funds is vague.'},
+  ];
+}
+
+function renderF03FromDims(dims){
+  const list=document.getElementById('ov03List');list.innerHTML='';
+  // Sort by score ascending (weakest first)
+  const sorted=[...dims].sort((a,b)=>a.score-b.score);
+  sorted.forEach((d,i)=>{
+    const s=d.score;
+    const dotColor=s<45?'#dc2626':s<70?'#f59e0b':'#16a34a';
+    const label=F2_DIMS.find(k=>k.key===d.key)?.label?.replace('How','').replace('?','').trim()||d.key.replace(/_/g,' ');
+    const item=document.createElement('div');
+    item.className='fix-item';
+    item.style.animationDelay=(i*0.06)+'s';
+    item.innerHTML=`
+      <div class="fix-dot" style="background:${dotColor};margin-top:4px;"></div>
+      <div>
+        <div class="fix-title">${label} — ${d.score}/100</div>
+        <div class="fix-desc">${d.feedback}</div>
+      </div>`;
+    list.appendChild(item);
+  });
+}
+
+function renderF03Fixes(fixes){
+  const list=document.getElementById('ov03List');list.innerHTML='';
+  fixes.forEach((f,i)=>{
+    const col=f.priority==='high'?'#dc2626':f.priority==='medium'?'#f59e0b':'#16a34a';
+    const item=document.createElement('div');item.className='fix-item';
+    item.style.animationDelay=(i*0.06)+'s';
+    item.innerHTML=`<div class="fix-dot" style="background:${col};margin-top:4px;"></div><div><div class="fix-title">${f.title}</div><div class="fix-desc">${f.fix}</div></div>`;
+    list.appendChild(item);
+  });
+}
+
+/* ── Feature 05 — Competitor Intelligence ── */
+const F05_MSGS=['Researching competitors...','Analyzing funding data...','Building comparison table...'];
+async function initF05(){
+  const pitch=window.pStore.pitchText||'';
+  document.getElementById('ov05NoPitch').style.display='none';
+  document.getElementById('ov05Results').innerHTML='';
+  document.getElementById('ov05Actions').style.display='none';
+  if(!pitch){document.getElementById('ov05NoPitch').style.display='block';return;}
+  document.getElementById('ov05Loading').style.display='flex';
+  let mi=0;
+  const li=setInterval(()=>{const el=document.getElementById('ov05LoadText');if(el)el.textContent=F05_MSGS[mi++%F05_MSGS.length];},1800);
+  const vals=Object.values(window.pStore.lastScores||{});
+  const myScore=vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length):null;
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',headers:{'Content-Type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1600,
+        system:'Competitive intelligence analyst. Return ONLY valid JSON: {"competitors":[{"name":"Real Company Name","estimated_score":75,"market":"Strong|Average|Weak","traction":"Strong|Average|Weak","team":"Strong|Average|Weak","founded":"2020","funding":"$5M Series A","differentiator":"1 sentence what makes them different"},...5 real companies]}. Use actual real companies in this space.',
+        messages:[{role:'user',content:'Find top 5 real competitors for this startup:\n'+pitch}]})
+    });
+    const data=await res.json();clearInterval(li);
+    if(data.error)throw new Error(data.error.message);
+    const raw=data.content?.find(b=>b.type==='text')?.text||'{}';
+    const parsed=JSON.parse(raw.replace(/```json|```/g,'').trim());
+    renderF05(parsed.competitors||[],myScore);
+  }catch(err){
+    clearInterval(li);
+    document.getElementById('ov05Loading').style.display='none';
+    document.getElementById('ov05Results').innerHTML=`<div style="color:#dc2626;font-size:13px;">Error: ${err.message}</div>`;
+    document.getElementById('ov05Actions').style.display='block';
+  }
+}
+function badgeWin(v){
+  const lv=(v||'').toLowerCase();
+  if(lv==='strong')return'<span class="badge-win">Strong</span>';
+  if(lv==='weak')return'<span class="badge-lose">Weak</span>';
+  return'<span style="font-size:10px;font-weight:700;padding:3px 8px;border-radius:999px;background:#f59e0b22;color:#f59e0b">Average</span>';
+}
+function renderF05(rows,myScore){
+  document.getElementById('ov05Loading').style.display='none';
+  let html=`<table class="comp-table"><thead><tr><th>Company</th><th>Est. Score</th><th>Market</th><th>Traction</th><th>Team</th><th>Founded</th><th>Funding</th></tr></thead><tbody>`;
+  if(myScore)html+=`<tr class="you-row"><td>You</td><td style="color:#16a34a;font-weight:700">${myScore}/100</td><td><span class="badge-win">—</span></td><td><span class="badge-win">—</span></td><td><span class="badge-win">—</span></td><td>—</td><td>—</td></tr>`;
+  rows.forEach(r=>{
+    html+=`<tr><td><div style="font-weight:600">${r.name}</div><div style="font-size:10px;color:#444;margin-top:2px">${r.differentiator||''}</div></td>
+    <td style="color:#aaa">${r.estimated_score||'—'}/100</td>
+    <td>${badgeWin(r.market)}</td><td>${badgeWin(r.traction)}</td><td>${badgeWin(r.team)}</td>
+    <td style="color:#555;font-size:11px">${r.founded||'—'}</td>
+    <td style="color:#555;font-size:11px">${r.funding||'—'}</td></tr>`;
+  });
+  html+='</tbody></table>';
+  document.getElementById('ov05Results').innerHTML=html;
+  document.getElementById('ov05Actions').style.display='block';
+}
+
+/* ── Feature 06 — Re-Pitch Mode ── */
+const KEY_MAP_06={Clarity:'Clarity',Problem_Fit:'Problem Fit',Market_Size:'Market Size',Traction:'Traction',Team_Strength:'Team Strength',Business_Model:'Business Model',Competitive_Edge:'Competitive Edge',Ask_and_Use:'Ask & Use'};
+const F06_MSGS=['Re-reading your pitch...','Comparing improvements...','Calculating score delta...'];
+
+function initF06(){
+  const wrap=document.getElementById('repitchWrap');wrap.innerHTML='';
+  const before=window.pStore.lastScores||{};
+  const after=window.pStore.repitchScores||{};
+  if(!Object.keys(before).length){
+    wrap.innerHTML='<div style="font-size:13px;color:#555;text-align:center;padding:20px;">Analyze your original pitch in Feature 01 first to see before/after comparison.</div>';
+    return;
+  }
+  // Prepopulate textarea with original pitch
+  const ta=document.getElementById('repitchInput');
+  if(ta&&!ta.value&&window.pStore.pitchText)ta.value=window.pStore.pitchText;
+  // Draw bars
+  Object.entries(KEY_MAP_06).forEach(([k,label])=>{
+    const b=before[k]||0,a=after[k];
+    const row=document.createElement('div');row.className='repitch-row';
+    row.innerHTML=`<div class="repitch-label">${label}</div>
+      <div class="repitch-bar-wrap">
+        <div class="repitch-before" style="width:${b}%"></div>
+        ${a!==undefined?`<div class="repitch-after" style="width:${a}%"></div>`:''}
+      </div>
+      <div class="repitch-nums">
+        <span class="repitch-old">${b}</span>
+        <span class="repitch-arrow">→</span>
+        <span style="color:${a!==undefined?(a>=b?'#16a34a':'#dc2626'):'#555'}">${a!==undefined?a:'?'}</span>
+      </div>`;
+    wrap.appendChild(row);
+  });
+}
+
+async function doRepitch(){
+  const ta=document.getElementById('repitchInput');
+  const newPitch=ta?ta.value.trim():'';
+  if(!newPitch){document.getElementById('ov06Error').textContent='Write your revised pitch first.';return;}
+  document.getElementById('ov06Error').textContent='';
+  document.getElementById('repitchBtn').disabled=true;
+  document.getElementById('ov06Loading').style.display='flex';
+  let mi=0;
+  const li=setInterval(()=>{const el=document.getElementById('ov06LoadText');if(el)el.textContent=F06_MSGS[mi++%F06_MSGS.length];},1800);
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',headers:{'Content-Type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:900,
+        system:'Expert pitch analyst. Return ONLY valid JSON: {"scores":{"Clarity":0,"Problem_Fit":0,"Market_Size":0,"Traction":0,"Team_Strength":0,"Business_Model":0,"Competitive_Edge":0,"Ask_and_Use":0},"summary":"1-2 sentences"}. Scores 0-100.',
+        messages:[{role:'user',content:'Analyze this revised startup pitch:\n'+newPitch}]})
+    });
+    const data=await res.json();clearInterval(li);
+    if(data.error)throw new Error(data.error.message);
+    const raw=data.content?.find(b=>b.type==='text')?.text||'{}';
+    const parsed=JSON.parse(raw.replace(/```json|```/g,'').trim());
+    window.pStore.repitchScores=parsed.scores||{};
+    // Show score delta
+    const before=window.pStore.lastScores||{};
+    const bVals=Object.values(before),aVals=Object.values(parsed.scores||{});
+    const bTotal=bVals.length?Math.round(bVals.reduce((a,b)=>a+b,0)/bVals.length):null;
+    const aTotal=aVals.length?Math.round(aVals.reduce((a,b)=>a+b,0)/aVals.length):null;
+    const delta=bTotal&&aTotal?aTotal-bTotal:null;
+    const deltaEl=document.getElementById('ov06ScoreDelta');
+    if(deltaEl&&delta!==null){
+      deltaEl.style.display='block';
+      deltaEl.innerHTML=`<div style="font-size:10px;color:#444;letter-spacing:0.1em;text-transform:uppercase;margin-bottom:10px;">Score Change</div>
+        <div style="display:flex;align-items:center;justify-content:center;gap:20px;">
+          <div><div style="font-family:'Barlow Condensed',sans-serif;font-size:52px;font-weight:900;color:#333;line-height:1">${bTotal}</div><div style="font-size:9px;color:#333;text-transform:uppercase;letter-spacing:0.1em">Before</div></div>
+          <div style="font-size:30px;color:${delta>=0?'#16a34a':'#dc2626'}">${delta>=0?'↑':'↓'}</div>
+          <div><div style="font-family:'Barlow Condensed',sans-serif;font-size:52px;font-weight:900;color:${delta>=0?'#16a34a':'#dc2626'};line-height:1">${aTotal}</div><div style="font-size:9px;color:#444;text-transform:uppercase;letter-spacing:0.1em">After</div></div>
+        </div>
+        <div style="font-size:13px;font-weight:700;color:${delta>=0?'#16a34a':'#dc2626'};margin-top:8px;">${delta>=0?'+':''}${delta} points ${delta>=0?'improved!':'— keep refining'}</div>
+        <div style="font-size:11px;color:#555;margin-top:6px;">${parsed.summary||''}</div>`;
+    }
+    document.getElementById('ov06Loading').style.display='none';
+    document.getElementById('repitchBtn').disabled=false;
+    initF06(); // Redraw bars with new scores
+  }catch(err){
+    clearInterval(li);
+    document.getElementById('ov06Loading').style.display='none';
+    document.getElementById('repitchBtn').disabled=false;
+    document.getElementById('ov06Error').textContent='Error: '+err.message;
+  }
+}
+
+/* ── Feature 07 — Market Size Data ── */
+const F07_MSGS=['Analyzing your market...','Looking up TAM data...','Calculating SAM and SOM...'];
+async function initF07(){
+  const pitch=window.pStore.pitchText||'';
+  document.getElementById('ov07NoPitch').style.display='none';
+  document.getElementById('ov07Results').innerHTML='';
+  document.getElementById('ov07Actions').style.display='none';
+  if(!pitch){document.getElementById('ov07NoPitch').style.display='block';return;}
+  document.getElementById('ov07Loading').style.display='flex';
+  let mi=0;
+  const li=setInterval(()=>{const el=document.getElementById('ov07LoadText');if(el)el.textContent=F07_MSGS[mi++%F07_MSGS.length];},1800);
+  try{
+    const res=await fetch('https://api.anthropic.com/v1/messages',{
+      method:'POST',headers:{'Content-Type':'application/json','x-api-key':API_KEY,'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
+      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:1000,
+        system:'Market size analyst. Return ONLY valid JSON: {"tam":{"value":"$X.XB","description":"what this covers globally"},"sam":{"value":"$XXXM","description":"realistic target segment"},"som":{"value":"$XXM","description":"realistic 3-year capture"},"growth_rate":"XX% CAGR","key_players":"company1, company2, company3","methodology":"1-2 sentences on how you derived these"}. Be specific to the pitch and geography.',
+        messages:[{role:'user',content:'Estimate TAM/SAM/SOM for this startup:\n'+pitch}]})
+    });
+    const data=await res.json();clearInterval(li);
+    if(data.error)throw new Error(data.error.message);
+    const raw=data.content?.find(b=>b.type==='text')?.text||'{}';
+    const p=JSON.parse(raw.replace(/```json|```/g,'').trim());
+    renderF07(p);
+  }catch(err){
+    clearInterval(li);
+    document.getElementById('ov07Loading').style.display='none';
+    document.getElementById('ov07Results').innerHTML=`<div style="color:#dc2626;font-size:13px;">Error: ${err.message}</div>`;
+    document.getElementById('ov07Actions').style.display='block';
+  }
+}
+function renderF07(p){
+  document.getElementById('ov07Loading').style.display='none';
+  document.getElementById('ov07Results').innerHTML=`
+    <div class="tam-grid">
+      <div class="tam-card"><div class="tam-label">TAM</div><div class="tam-value">${p.tam?.value||'—'}</div><div class="tam-sub">Total Addressable Market<br>${p.tam?.description||''}</div></div>
+      <div class="tam-card"><div class="tam-label">SAM</div><div class="tam-value">${p.sam?.value||'—'}</div><div class="tam-sub">Serviceable Addressable<br>${p.sam?.description||''}</div></div>
+      <div class="tam-card"><div class="tam-label">SOM</div><div class="tam-value">${p.som?.value||'—'}</div><div class="tam-sub">Obtainable Market<br>${p.som?.description||''}</div></div>
+    </div>
+    ${p.growth_rate?`<div style="display:flex;gap:12px;flex-wrap:wrap;margin-top:16px;">
+      <div style="background:#0d0d0d;border:1px solid #1a1a1a;border-radius:12px;padding:16px 20px;flex:0 0 auto;">
+        <div style="font-size:9px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#444;margin-bottom:4px;">Growth Rate</div>
+        <div style="font-family:'Barlow Condensed',sans-serif;font-size:32px;font-weight:900;color:#9333ea;">${p.growth_rate}</div>
+      </div>
+      <div style="background:#0d0d0d;border:1px solid #1a1a1a;border-radius:12px;padding:16px 20px;flex:1;">
+        <div style="font-size:9px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#444;margin-bottom:4px;">Key Players</div>
+        <div style="font-size:12px;color:#aaa;">${p.key_players||'—'}</div>
+      </div>
+    </div>`:''}
+    ${p.methodology?`<div style="margin-top:14px;font-size:11px;color:#444;line-height:1.6;border-top:1px solid #1a1a1a;padding-top:12px;"><strong style="color:#555">Methodology: </strong>${p.methodology}</div>`:''}`;
+  document.getElementById('ov07Actions').style.display='block';
+}
+
+/* ── Feature 08 — Before/After Compare ── */
+function initF08(){
+  const before=window.pStore.lastScores||{};
+  const after=window.pStore.repitchScores||{};
+  const hasBefore=Object.keys(before).length>0;
+  const hasAfter=Object.keys(after).length>0;
+  const wrap=document.getElementById('baWrap');
+  const noPitch=document.getElementById('ov08NoPitch');
+  const goF06=document.getElementById('ov08GoF06');
+  const totalBar=document.getElementById('ov08TotalBar');
+  wrap.innerHTML='';
+  noPitch.style.display='none';
+  goF06.style.display='none';
+  if(!hasBefore){noPitch.style.display='block';return;}
+  // Total scores bar
+  const bVals=Object.values(before);
+  const aVals=Object.values(after);
+  const bTotal=Math.round(bVals.reduce((a,b)=>a+b,0)/bVals.length);
+  const aTotal=hasAfter?Math.round(aVals.reduce((a,b)=>a+b,0)/aVals.length):null;
+  const delta=aTotal!==null?aTotal-bTotal:null;
+  totalBar.style.display='flex';
+  totalBar.style.alignItems='center';
+  totalBar.style.gap='24px';
+  totalBar.style.flexWrap='wrap';
+  totalBar.innerHTML=`
+    <div style="text-align:center;">
+      <div style="font-size:9px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#333;margin-bottom:4px;">Before</div>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-size:56px;font-weight:900;color:#333;line-height:1;">${bTotal}</div>
+    </div>
+    ${aTotal!==null?`
+    <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
+      <div style="font-size:28px;color:${delta>=0?'#16a34a':'#dc2626'}">${delta>=0?'↑':'↓'}</div>
+      <div style="font-size:12px;font-weight:700;color:${delta>=0?'#16a34a':'#dc2626'}">${delta>=0?'+':''}${delta} pts</div>
+    </div>
+    <div style="text-align:center;">
+      <div style="font-size:9px;font-weight:700;letter-spacing:0.14em;text-transform:uppercase;color:#7c3aed;margin-bottom:4px;">After</div>
+      <div style="font-family:'Barlow Condensed',sans-serif;font-size:56px;font-weight:900;color:#7c3aed;line-height:1;">${aTotal}</div>
+    </div>`:'<div style="font-size:13px;color:#555;">Revise in Feature 06 to see your After score.</div>'}`;
+  // Dimension bars
+  wrap.innerHTML=`<div class="ba-header"><span class="ba-lbl" style="color:#333">Before</span><span class="ba-lbl" style="color:#7c3aed">After</span></div>`;
+  Object.entries(KEY_MAP_06).forEach(([k,label])=>{
+    const b=before[k]||0,a=after[k];
+    const diff=a!==undefined?a-b:null;
+    const row=document.createElement('div');row.className='ba-row';
+    row.innerHTML=`<div class="ba-dim">${label}</div>
+      <div class="ba-bars">
+        <div class="ba-bar-b" style="width:${b}%"></div>
+        ${a!==undefined?`<div class="ba-bar-a" style="width:${a}%"></div>`:`<div style="height:5px;border-radius:99px;background:#0d0d0d;width:100%;"></div>`}
+      </div>
+      <div class="ba-delta" style="color:${diff===null?'#333':diff>=0?'#16a34a':'#dc2626'}">${diff===null?'—':(diff>=0?'+':'')+diff}</div>`;
+    wrap.appendChild(row);
+  });
+  if(!hasAfter)goF06.style.display='block';
+}
+</script>
+</body>
+</html>
